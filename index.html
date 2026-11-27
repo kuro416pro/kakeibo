@@ -35,7 +35,7 @@ button.g{background:var(--bd);color:var(--tx)}button.s{padding:2px 8px;font-size
 .w{text-align:center;font-size:12px;color:var(--mu)}
 .d{min-height:clamp(52px,11vh,140px);background:var(--cd);border:1px solid var(--bd);border-radius:6px;padding:3px;cursor:pointer;display:flex;flex-direction:column;overflow:hidden}
 .d.x{background:none;border:0;cursor:default}.d.td{border-color:var(--ac);border-width:2px}
-.d b{font-size:clamp(13px,1.6vw,18px)}.d small{margin-top:auto;font-size:clamp(10px,1.3vw,15px);text-align:right;color:var(--rd)}
+.d b{font-size:clamp(13px,1.6vw,18px)}.d .am{margin-top:auto}.d small{display:block;font-size:clamp(10px,1.3vw,15px);text-align:right;color:var(--rd)}.d small.in{color:var(--gr)}
 .su{color:var(--rd)}.sa{color:var(--ac)}
 .g2{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0 10px}
 table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:6px;border-bottom:1px solid var(--bd);text-align:right}th:first-child,td:first-child{text-align:left}
@@ -113,6 +113,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)pull()});
 const fixIn=(y,m)=>D.fix.filter(f=>ymd(y,m,1).slice(0,7)>=(f.start||'0000-00'));
 function dayTotals(y,m){const t={},p=`${y}-${pad(m)}-`;
   D.exp.forEach(e=>{if(e.date.startsWith(p)){const d=+e.date.slice(8);t[d]=(t[d]||0)+e.amount}});
+  D.pay.forEach(x=>{if(x.date.startsWith(p)){const d=+x.date.slice(8);t[d]=(t[d]||0)+x.amount}});
   fixIn(y,m).forEach(f=>{const d=Math.min(f.day,dim(y,m));t[d]=(t[d]||0)+f.amount});return t}
 const monthExp=(y,m)=>Object.values(dayTotals(y,m)).reduce((a,b)=>a+b,0);
 
@@ -128,20 +129,22 @@ const mp=()=>`<label>月<input type="month" id="lm" value="${lm}"></label>`;
 const empty=(a,k)=>a.length?'':`<p class="mu">設定タブで${k}を登録してください</p>`;
 
 function vCal(){
-  const t=dayTotals(cy,cm),tot=Object.values(t).reduce((a,b)=>a+b,0);
+  const t=dayTotals(cy,cm),tot=Object.values(t).reduce((a,b)=>a+b,0),ic={};
+  D.inc.forEach(x=>{if(x.date.startsWith(`${cy}-${pad(cm)}-`)){const d=+x.date.slice(8);ic[d]=(ic[d]||0)+x.amount}});
   const first=new Date(cy,cm-1,1).getDay();let c='';
   for(let i=0;i<first;i++)c+='<div class="d x"></div>';
   for(let d=1;d<=dim(cy,cm);d++){const w=(first+d-1)%7;
-    c+=`<div class="d${ymd(cy,cm,d)==today()?' td':''}" data-a="day" data-d="${ymd(cy,cm,d)}"><b class="${w==0?'su':w==6?'sa':''}">${d}</b>${t[d]?`<small>${t[d].toLocaleString()}</small>`:''}</div>`}
+    c+=`<div class="d${ymd(cy,cm,d)==today()?' td':''}" data-a="day" data-d="${ymd(cy,cm,d)}"><b class="${w==0?'su':w==6?'sa':''}">${d}</b><div class="am">${ic[d]?`<small class="in">+${ic[d].toLocaleString()}</small>`:''}${t[d]?`<small>${t[d].toLocaleString()}</small>`:''}</div></div>`}
   $('#v').innerHTML=`<div class="hd"><div class="nav"><button class="g" data-a="mon" data-n="-1">‹</button><h2>${cy}年${cm}月</h2><button class="g" data-a="mon" data-n="1">›</button></div><div class="tot">支払合計 <b>${yen(tot)}</b></div></div>
   <div class="cal">${[...'日月火水木金土'].map(x=>`<div class="w">${x}</div>`).join('')}${c}</div>`;
 }
 function openDay(ds){curDay=ds;
   const [y,m,d]=ds.split('-').map(Number);
-  const l=D.exp.filter(e=>e.date==ds),fx=fixIn(y,m).filter(f=>Math.min(f.day,dim(y,m))==d);
+  const py=D.pay.filter(x=>x.date==ds),l=D.exp.filter(e=>e.date==ds),fx=fixIn(y,m).filter(f=>Math.min(f.day,dim(y,m))==d);
   $('#mb').innerHTML=`<h3>${y}/${m}/${d}</h3>
   ${l.map(e=>`<div class="row"><span>${e.type=='card'?'💳'+esc(e.card):'💴現金'} ${esc(e.cat)} ${esc(e.memo)}</span><b>${yen(e.amount)}</b><button class="s" data-a="delExp" data-id="${e.id}">削除</button></div>`).join('')}
   ${fx.map(f=>`<div class="row mu"><span>固定費 ${esc(f.name)}</span><b>${yen(f.amount)}</b></div>`).join('')}
+  ${py.map(x=>`<div class="row mu"><span>クレカ支払 ${esc(x.card)}</span><b>${yen(x.amount)}</b></div>`).join('')}
   <form id="fe" style="margin-top:12px">
   <label>支払方法<select name="type"><option value="cash">現金</option><option value="card">クレジットカード</option></select></label>
   <label id="cl" hidden>カード<select name="card">${opts(D.set.cards)}</select></label>
@@ -190,7 +193,7 @@ function vYear(){
   svg+='</svg>';
   $('#v').innerHTML=`<div class="hd"><div class="nav"><button class="g" data-a="yr" data-n="-1">‹</button><h2>${ay}年</h2><button class="g" data-a="yr" data-n="1">›</button></div></div>
   <div class="card g2"><div>収入<br><b style="color:var(--gr)">${yen(T('i'))}</b></div><div>支出<br><b style="color:var(--rd)">${yen(T('e'))}</b></div><div>収支<br><b>${yen(T('i')-T('e'))}</b></div></div>
-  <div class="card">${svg}<p class="mu">緑=収入 / 赤=支出(明細+固定費)</p></div>
+  <div class="card">${svg}<p class="mu">緑=収入 / 赤=支出(明細+固定費+クレカ支払)</p></div>
   <div class="card" style="overflow:auto"><table><tr><th>月</th><th>収入</th><th>支出</th><th>収支</th><th>クレカ支払</th></tr>
   ${r.map(x=>`<tr><td>${x.m}月</td><td>${yen(x.i)}</td><td>${yen(x.e)}</td><td>${yen(x.i-x.e)}</td><td>${yen(x.c)}</td></tr>`).join('')}
   <tr><th>計</th><th>${yen(T('i'))}</th><th>${yen(T('e'))}</th><th>${yen(T('i')-T('e'))}</th><th>${yen(T('c'))}</th></tr></table></div>`;
